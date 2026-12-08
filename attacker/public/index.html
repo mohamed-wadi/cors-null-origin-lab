@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Null Origin | CORS Security Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151f35;--line:#283754;--muted:#9aabc5;--text:#edf3ff;--cyan:#5eead4;--green:#86efac;--red:#fda4af;--blue:#8da8ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0%,#26345b 0,transparent 32%),var(--bg);font:16px/1.6 Inter,system-ui,Segoe UI,sans-serif;color:var(--text)}
+.wrap{max-width:1100px;margin:auto;padding:42px 24px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px}.brand{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--cyan)}.tag{border:1px solid var(--line);border-radius:999px;padding:6px 12px;color:var(--muted);font-size:12px}
+h1{font-size:clamp(34px,5vw,56px);letter-spacing:-.045em;line-height:1.05;margin:30px 0 12px}.lead{color:var(--muted);max-width:760px}.layout{display:grid;grid-template-columns:.85fr 1.15fr;gap:18px;margin-top:30px}.card{background:linear-gradient(145deg,#192640,#111a2d);border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 18px 50px #0003}.eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--cyan);text-transform:uppercase}h2{font-size:21px;margin:8px 0 12px}.muted{color:var(--muted)}button{border:0;border-radius:11px;background:linear-gradient(110deg,#5eead4,#8da8ff);color:#07111f;font-weight:800;font-size:15px;padding:13px 18px;cursor:pointer;margin-top:12px}button:hover{filter:brightness(1.08)}button:disabled{opacity:.55;cursor:wait}.status{margin-top:18px;border:1px solid var(--line);background:#0c1527;border-radius:12px;padding:14px}.status strong{display:block;margin-bottom:4px}.status.ok{border-color:#28664e}.status.bad{border-color:#854454}.status.neutral{border-color:var(--line)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e1b;border:1px solid var(--line);padding:18px;border-radius:12px;color:var(--green);min-height:210px;font:13px/1.6 ui-monospace,monospace}.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.chip{font-size:12px;color:#c8d5ee;background:#202d47;border:1px solid #344565;border-radius:8px;padding:5px 9px}.frame{width:100%;height:90px;border:1px dashed #526481;border-radius:12px;margin-top:16px;background:#0c1527}.foot{margin-top:20px;color:var(--muted);font-size:13px}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body><main class="wrap">
+<div class="top"><div class="brand">SECURITY RESEARCH / CORS LAB</div><span class="tag">LOCAL EDUCATIONAL DEMO</span></div>
+<h1>Null Origin<br>misconfiguration</h1>
+<p class="lead">Démonstration contrôlée d'une API qui fait confiance à l'origine opaque <code>null</code>. Lance le test, observe la réponse, puis compare avec le mode corrigé.</p>
+<section class="layout">
+<div class="card">
+<div class="eyebrow">01 / Execute</div><h2>Test CORS</h2>
+<p class="muted">Le test est effectué depuis une iframe sandboxée sans <code>allow-same-origin</code>. Son origine est donc sérialisée en <code>null</code>.</p>
+<button id="run">Lancer le test</button>
+<div id="status" class="status neutral"><strong>En attente</strong><span>Clique sur « Lancer le test ».</span></div>
+<div class="meta"><span class="chip">Origin: null</span><span class="chip">Credentials: include</span><span class="chip">GET /api/profile</span></div>
+<iframe id="sandbox" class="frame" title="Opaque origin test" sandbox="allow-scripts"></iframe>
+</div>
+<div class="card">
+<div class="eyebrow">02 / Evidence</div><h2>Réponse API</h2>
+<pre id="result">Aucune donnée reçue. Lance le test pour commencer.</pre>
+<p class="foot">Les valeurs affichées sont synthétiques et réservées à ce laboratoire local.</p>
+</div>
+</section>
+<p class="foot">Rappel : un CORS permissif n'accorde pas à lui seul un accès serveur. Il permet au JavaScript exécuté dans le navigateur de lire une réponse si les autres conditions (authentification, cookies, politiques du navigateur) sont également réunies.</p>
+</main>
+<script>
+const runButton = document.getElementById("run");
+const statusBox = document.getElementById("status");
+const resultBox = document.getElementById("result");
+let currentFrame = null;
+
+function showStatus(kind, title, detail) {
+  statusBox.className = "status " + kind;
+  statusBox.innerHTML = "";
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  const span = document.createElement("span");
+  span.textContent = detail;
+  statusBox.append(strong, span);
+}
+
+window.addEventListener("message", (event) => {
+  if (!currentFrame || event.source !== currentFrame.contentWindow) return;
+  if (!event.data || event.data.type !== "cors-lab-result") return;
+
+  runButton.disabled = false;
+  if (event.data.ok) {
+    showStatus("ok", "SUCCÈS — réponse lisible", "Le JavaScript de l'iframe a pu lire la réponse CORS.");
+    resultBox.textContent = JSON.stringify(event.data.payload, null, 2);
+  } else {
+    showStatus("bad", "ÉCHEC — lecture bloquée", event.data.error || "Le navigateur a bloqué la lecture CORS.");
+    resultBox.textContent = event.data.error || "TypeError: Failed to fetch";
+  }
+});
+
+runButton.addEventListener("click", () => {
+  runButton.disabled = true;
+  showStatus("neutral", "Test en cours…", "Création d'un contexte à origine opaque.");
+  resultBox.textContent = "En attente de la réponse…";
+
+  if (currentFrame) currentFrame.remove();
+  currentFrame = document.createElement("iframe");
+  currentFrame.className = "frame";
+  currentFrame.title = "Opaque origin test";
+  currentFrame.setAttribute("sandbox", "allow-scripts");
+  currentFrame.srcdoc = `<!doctype html><html><body><script>
+    fetch("http://localhost:3000/api/profile", {
+      method: "GET",
+      credentials: "include"
+    })
+    .then(async response => {
+      const payload = await response.json();
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      parent.postMessage({type:"cors-lab-result", ok:true, payload}, "*");
+    })
+    .catch(error => {
+      parent.postMessage({type:"cors-lab-result", ok:false, error:String(error)}, "*");
+    });
+  <\/script></body></html>`;
+  document.querySelector(".frame").replaceWith(currentFrame);
+
+  setTimeout(() => {
+    if (runButton.disabled) {
+      runButton.disabled = false;
+      showStatus("bad", "Aucune réponse reçue", "Vérifie que les deux serveurs sont démarrés.");
+      resultBox.textContent = "Timeout: no message received.";
+    }
+  }, 7000);
+});
+</script>
+</body></html>
